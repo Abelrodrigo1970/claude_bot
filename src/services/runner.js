@@ -7,16 +7,13 @@ const {
   getEmaTrendTotalState, startScanEmaTrendTotal,
   getPeriodGainersState, startScanPeriodGainers,
 } = require('./scanner');
-const lista50SpikeSmaRise  = require('../strategies/lista50SpikeSmaRise');
 const rumersBoxWeeklyB     = require('../strategies/rumersBoxWeeklyB');
 const weekBB               = require('../strategies/weekBB');
 const maCross12x21         = require('../strategies/maCross12x21');
-const pumpTop3RedShort     = require('../strategies/pumpTop3RedShort');
 const pumpVolumeClimaxShort = require('../strategies/pumpVolumeClimaxShort');
 const dumpVolumeClimaxLong = require('../strategies/dumpVolumeClimaxLong');
 const liquidBreakoutLong   = require('../strategies/liquidBreakoutLong');
 const { fetchTopCryptoPerps } = require('./marketcap');
-const VOLATILE50_SYMBOLS   = require('../backtests/data/top50-6month-movers.json').movers.map(m => m.symbol);
 
 // SL por lado (opt-in via stopLossLongPct/stopLossShortPct) — cai para
 // stopLossPct quando o lado específico não está definido, para não mudar o
@@ -99,7 +96,7 @@ async function getBtcBullish() {
   return btcRegimeCache.bullish;
 }
 
-// BTC 4h verde — opt-in via strategy.btc4hGreenFilter (Lista50SpikeSmaRise).
+// BTC 4h verde — opt-in via strategy.btc4hGreenFilter (era usado pela Lista50SpikeSmaRise, retirada a 23/12/2026).
 // Estudo study-lista50-spike-btc-filter.js (60d): SMA50↑ + BTC 4h verde
 // → PF 1.92, maxDD -186 (melhor qualidade vs baseline PF 1.29).
 // Cache 15min — mesma TTL do regime EMA50.
@@ -225,27 +222,6 @@ async function refreshTopMarketCap(strategy) {
 // symbolSource: 'scanner' (padrão) | 'stocks' (tabela stock_symbols)
 const STRATEGIES = [
   {
-    name: lista50SpikeSmaRise.STRATEGY_NAME,
-    market: 'crypto',
-    symbol: null,
-    symbols: VOLATILE50_SYMBOLS, // Lista 50 (top50-6month-movers.json)
-    timeframe: '15m',
-    generateSignal: lista50SpikeSmaRise.generateSignal,
-    positionSize: 80,
-    // Estudo 60d (study-lista50-spike-btc-filter.js) — melhor qualidade:
-    //   entrada: spike≥5× + verde + close>SMA50 + SMA50↑ + BTC 4h verde
-    //   gestão: SL 12% · TP 30% @ +15% · resto às 48h
-    //   ~266 trades, PF ~1.92, PnL ~+704, maxDD ~-186
-    stopLossPct: 0.12,
-    takeProfitTiers: [
-      { pct: 0.15, fraction: 0.30 },
-    ],
-    maxHoldHours: 48,
-    btc4hGreenFilter: true, // context.btc4hGreen — ver getBtc4hGreen acima
-    // Nunca corrida nem testada ao vivo — arranca só em estudo.
-    enabled: false,
-  },
-  {
     name: rumersBoxWeeklyB.STRATEGY_NAME,
     market: 'crypto',
     symbol: null,
@@ -326,26 +302,6 @@ const STRATEGIES = [
     ema70Filter1h: true,       // context.aboveEma70_1h — entrada e saída
     btcDailyEma70Filter: true, // context.btcAboveEma70Daily — ver getBtcAboveEmaDaily
     // Arranca em estudo (trades de papel) — ligar na página Estratégias.
-    enabled: false,
-  },
-  {
-    name: pumpTop3RedShort.STRATEGY_NAME,
-    market: 'crypto',
-    symbol: null,
-    symbolSource: 'pump24h',
-    topN: pumpTop3RedShort.TOP_N,
-    timeframe: '15m',
-    // 8h de velas: o scan Pump corre de ~4 em ~4h e a entrada é a primeira
-    // vermelha depois dele — a janela tem de chegar até essa sessão.
-    candleLimit: 32,
-    generateSignal: pumpTop3RedShort.generateSignal,
-    positionSize: 80,
-    // Estudo 26 ago–3 nov 2026 com stop dentro da vela, comissões e funding:
-    // top 2 · SL 15% · TP 30% · fecho às 48h → 474 trades, +890 por $100,
-    // PF 1,25, drawdown 191 (antes: top 3 · SL 40% · TP 50% → +682, dd 432).
-    // Uma posição por símbolo (o runner não empilha). Ordens reais desligadas.
-    stopLossPct: 0.15,
-    maxHoldHours: 48,
     enabled: false,
   },
   {
