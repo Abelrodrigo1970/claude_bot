@@ -101,4 +101,26 @@ function generateSignal(candles, currentPosition = null, context = {}) {
   };
 }
 
-module.exports = { STRATEGY_NAME, FINAL_TP_PCT, generateSignal, evaluateBar };
+/**
+ * Moedas excluídas do LiquidBreakout (23/12/2026): as 66 que perderam com ≥3 trades no backtest de
+ * 20/12/2024 a 23/12/2026 (845 perpétuos Bybit, velas 15m, custos 0,2%, funding real). Teste fora da
+ * amostra (2025 → 2026): as que perderam em 2025 deram −0,37 USD/trade em 2026, contra +2,30 nas que
+ * ganharam (p = 0,02). É lista de exclusão, não de inclusão, porque as moedas novas fizeram mais de
+ * metade do lucro de 2026.
+ */
+const EXCLUDED_SYMBOLS = new Set([
+  'EVAAUSDT', 'ZETAUSDT', 'WLFIUSDT', 'ASTERUSDT', 'FLOCKUSDT', 'INJUSDT', 'JUPUSDT', 'ENAUSDT',
+  'SPXUSDT', 'ZROUSDT', 'ESPORTSUSDT', 'AAVEUSDT', 'SOLAYERUSDT', 'SHIB1000USDT', 'CHILLGUYUSDT', 'MEWUSDT',
+  'REDUSDT', 'TRXUSDT', 'OPUSDT', 'ACTUSDT', 'AIXBTUSDT', 'SOLUSDT', 'CRVUSDT', 'TIAUSDT',
+  'WUSDT', 'ETHFIUSDT', 'MNTUSDT', 'NEARUSDT', 'JELLYJELLYUSDT', 'SAHARAUSDT', 'GRIFFAINUSDT', 'NOTUSDT',
+  'MASKUSDT', 'BANUSDT', 'ARCUSDT', 'ALPINEUSDT', 'ONDOUSDT', 'ZENUSDT', 'RIVERUSDT', '1000PEPEUSDT',
+  'GALAUSDT', 'LINKUSDT', 'XRPUSDT', 'SANDUSDT', 'ETCUSDT', 'STOUSDT', 'ENJUSDT', 'ONTUSDT',
+  'DOTUSDT', 'WIFUSDT', 'CAKEUSDT', 'BANKUSDT', 'XMRUSDT', 'MERLUSDT', 'BNBUSDT', 'SEIUSDT',
+  'APTUSDT', 'ADAUSDT', 'BCHUSDT', 'MOVEUSDT', 'ALGOUSDT', 'TAOUSDT', 'STRKUSDT', 'VELVETUSDT',
+  'SIRENUSDT', 'BARDUSDT',
+]);
+
+// o runner usa símbolos ccxt (BTC/USDT:USDT); a lista está no formato Bybit (BTCUSDT)
+const isExcluded = (symbol) => EXCLUDED_SYMBOLS.has(String(symbol).replace(':USDT', '').replace('/', ''));
+
+module.exports = { STRATEGY_NAME, FINAL_TP_PCT, generateSignal, evaluateBar, EXCLUDED_SYMBOLS, isExcluded };

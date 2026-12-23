@@ -1054,7 +1054,8 @@ function resolveSymbols(strategy) {
   } else if (strategy.symbolSource === 'dumpLive') {
     symbols = dumpLiveCache.symbols;
   } else if (strategy.symbolSource === 'liquidLive') {
-    symbols = liquidLiveCache.symbols;
+    // menos as 66 moedas que perderam no backtest de 2 anos (ver liquidBreakoutLong.js)
+    symbols = liquidLiveCache.symbols.filter(sym => !liquidBreakoutLong.isExcluded(sym));
   } else if (strategy.symbolSource === 'pump24h') {
     const scan = getPumpState();
     symbols = (scan.status === 'done' && scan.results?.length) ? scan.results.map(r => r.symbol) : [];
