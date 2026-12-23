@@ -8,8 +8,6 @@ const {
   getPeriodGainersState, startScanPeriodGainers,
 } = require('./scanner');
 const rumersBoxWeeklyB     = require('../strategies/rumersBoxWeeklyB');
-const weekBB               = require('../strategies/weekBB');
-const maCross12x21         = require('../strategies/maCross12x21');
 const pumpVolumeClimaxShort = require('../strategies/pumpVolumeClimaxShort');
 const dumpVolumeClimaxLong = require('../strategies/dumpVolumeClimaxLong');
 const liquidBreakoutLong   = require('../strategies/liquidBreakoutLong');
@@ -250,58 +248,6 @@ const STRATEGIES = [
     btcDailyEma50Filter: true, // context.btcAboveEma50Daily — ver getBtcAboveEma50Daily
     btcDailyEma20Filter: true, // context.btcAboveEma20Daily
     // Nunca corrida nem testada ao vivo — arranca só em estudo.
-    enabled: false,
-  },
-  {
-    name: weekBB.STRATEGY_NAME,
-    market: 'crypto',
-    symbol: null,
-    // Mesmo universo e caixa da RumersBoxWeeklyB (padrão b), mas a WeekBB
-    // só aceita caixas de 1,5–14% (o universo vai até 16%)
-    symbolSource: 'rumersWeeklyB',
-    timeframe: '15m',
-    // 72h de velas 15m para o stop vela a vela + 24h para a média de volume
-    candleLimit: 400,
-    generateSignal: weekBB.generateSignal,
-    positionSize: 80,
-    // Pedida pelo utilizador (14/10): LONG quando o preço sai por baixo da
-    // caixa semanal, volta a fechar dentro e a vela seguinte confirma (fecha
-    // acima do fecho da reentrada). SL 4% · TP +40% fecha tudo (sinal
-    // close_long, ver weekBB.js) · fecho às 72h. Estudo 2025 PF 1,43 +206
-    // DD 149 · 2026 PF 3,29 +997 DD 131 ($100/trade).
-    // 11/11: + BTC > EMA20 diária + volume da confirmação ≥1× + stop na
-    // entrada depois de +5% — 2026 PF 6,68 +935 DD 50 (antes PF 2,20 DD 247).
-    stopLossPct: 0.04,
-    // SL 4% vela a vela; depois de o máximo passar +5%, stop em entrada +0,2%
-    candleStops: { trailOffsetPct: 0.05, lockPct: 0.002 },
-    maxHoldHours: 72,
-    weeklyBoxContext: true,
-    btcDailyEma50Filter: true,
-    btcDailyEma20Filter: true,
-    // Arranca só em papel — ligar na página Estratégias.
-    enabled: false,
-  },
-  {
-    name: maCross12x21.STRATEGY_NAME,
-    market: 'crypto',
-    symbol: null,
-    // Universo: Top Ganhos do Mês (scanner periodGainers · resultsMonth)
-    symbolSource: 'gainersMonth',
-    topN: maCross12x21.SCANNER_TOP_N,
-    timeframe: '15m',
-    generateSignal: maCross12x21.generateSignal,
-    positionSize: 80,
-    // Reposta 11/10 a pedido do utilizador com regras novas (removida a 09/10
-    // com as antigas): entrada igual + filtro BTC > EMA70 diária · SL 4% ·
-    // sem TP parcial · TP +60% fecha tudo e saída abaixo da EMA70(1h) (sinais
-    // close_long em maCross12x21.js) · fecho às 60h. Estudo com as regras
-    // congeladas em 2025 e 2026 (strategy-lab-bot/macross_tp.py, $80/trade):
-    // 2025 PF 1,25 +580 DD 285 · 2026 PF 1,53 +600 DD 140.
-    stopLossPct: 0.04,
-    maxHoldHours: 60,
-    ema70Filter1h: true,       // context.aboveEma70_1h — entrada e saída
-    btcDailyEma70Filter: true, // context.btcAboveEma70Daily — ver getBtcAboveEmaDaily
-    // Arranca em estudo (trades de papel) — ligar na página Estratégias.
     enabled: false,
   },
   {
