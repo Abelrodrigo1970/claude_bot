@@ -1293,11 +1293,11 @@ async function setStrategyEnabled(strategyName, enabled) {
   return strategy;
 }
 
-// RumersBoxWeeklyB e WeekBB: 1 entrada por caixa semanal e por par — recupera
+// RumersBoxWeeklyB: 1 entrada por caixa semanal e por par — recupera
 // da BD as entradas dos últimos 15 dias para um restart/deploy não voltar a
 // entrar na mesma caixa (a caixa de cada entrada é a semana anterior à da abertura).
 async function loadRumersWeeklyBEntries() {
-  for (const mod of [rumersBoxWeeklyB, weekBB]) {
+  for (const mod of [rumersBoxWeeklyB]) {
     try {
       const { rows } = await pool.query(
         `SELECT symbol, opened_at FROM trades WHERE strategy_name = $1 AND opened_at > NOW() - INTERVAL '15 days'`,
