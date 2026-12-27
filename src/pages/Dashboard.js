@@ -3,10 +3,16 @@ import axios from 'axios';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { format } from 'date-fns';
 
+// O dashboard conta a partir desta data (dia 0), como se a app tivesse começado aí.
+// Para recomeçar noutro dia, basta mudar esta constante (AAAA-MM-DD, dia de Lisboa).
+const DASHBOARD_START = '2026-12-22';
+
+const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const lisbonDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' });
+
 export default function Dashboard() {
   const [strategies, setStrategies] = useState([]);
-  const [stats, setStats] = useState([]);
-  const [pnl, setPnl] = useState([]);
+  const [periodTrades, setPeriodTrades] = useState([]);
   const [trades, setTrades] = useState([]);
   const [signals, setSignals] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -18,8 +24,7 @@ export default function Dashboard() {
     };
     await Promise.all([
       safe(() => axios.get('/api/strategies'),      setStrategies),
-      safe(() => axios.get('/api/stats'),            setStats),
-      safe(() => axios.get('/api/pnl/daily'),        setPnl),
+      safe(() => axios.get(`/api/trades?from=${DASHBOARD_START}&dateField=opened&limit=5000`), setPeriodTrades),
       safe(() => axios.get('/api/trades?limit=50'),  setTrades),
       safe(() => axios.get('/api/signals?limit=50'), setSignals),
     ]);
@@ -37,22 +42,31 @@ export default function Dashboard() {
   // O dashboard reflete só as estratégias ligadas à Bybit (enabled=true) —
   // as "só estudo" continuam a gerar trades de papel, mas não entram aqui.
   const activeNames = new Set(strategies.filter(s => s.enabled).map(s => s.name));
-  const activeStats = stats.filter(s => activeNames.has(s.strategy_name));
-  const activePnl = pnl.filter(d => activeNames.has(d.strategy_name));
-  const activeTrades = trades.filter(t => activeNames.has(t.strategy_name)).slice(0, 5);
-  const activeSignals = signals.filter(s => activeNames.has(s.strategy_name)).slice(0, 5);
+  // Só trades abertos desde DASHBOARD_START
+  const periodActive = periodTrades.filter(t => activeNames.has(t.strategy_name));
+  const activeTrades = trades.filter(t => activeNames.has(t.strategy_name) && lisbonDay(t.opened_at) >= DASHBOARD_START).slice(0, 5);
+  const activeSignals = signals.filter(s => activeNames.has(s.strategy_name) && lisbonDay(s.created_at) >= DASHBOARD_START).slice(0, 5);
 
-  const totalPnl = activeStats.reduce((acc, s) => acc + parseFloat(s.total_pnl_calc || 0), 0);
-  const totalTrades = activeStats.reduce((acc, s) => acc + parseInt(s.total_trades || 0), 0);
-  const openTrades = activeStats.reduce((acc, s) => acc + parseInt(s.open_trades || 0), 0);
-  const avgWinRate = activeStats.length ? activeStats.reduce((a, s) => a + parseFloat(s.win_rate || 0), 0) / activeStats.length : 0;
+  const closed = periodActive.filter(t => t.status === 'closed' && t.closed_at);
+  const totalPnl = closed.reduce((acc, t) => acc + num(t.pnl), 0);
+  const totalTrades = periodActive.length;
+  const openTrades = periodActive.filter(t => t.status === 'open').length;
+  const avgWinRate = closed.length ? closed.filter(t => num(t.pnl) > 0).length / closed.length * 100 : 0;
 
-  // Acumula PnL para o gráfico
+  // Curva acumulada por dia de fecho (Lisboa), a partir de 0 no dia de início
+  const byDay = {};
+  for (const t of closed) {
+    const d = lisbonDay(t.closed_at);
+    byDay[d] = (byDay[d] || 0) + num(t.pnl);
+  }
   let cumulative = 0;
-  const chartData = activePnl.map(d => {
-    cumulative += parseFloat(d.daily_pnl || 0);
-    return { date: d.date, pnl: parseFloat(d.daily_pnl || 0), cumulative: parseFloat(cumulative.toFixed(4)) };
-  });
+  const chartData = [{ date: DASHBOARD_START, pnl: 0, cumulative: 0 }];
+  for (const d of Object.keys(byDay).sort()) {
+    cumulative += byDay[d];
+    if (d === DASHBOARD_START) { chartData[0] = { date: d, pnl: byDay[d], cumulative: parseFloat(cumulative.toFixed(4)) }; continue; }
+    chartData.push({ date: d, pnl: byDay[d], cumulative: parseFloat(cumulative.toFixed(4)) });
+  }
+  const startLabel = DASHBOARD_START.split('-').reverse().join('/');
 
   const signalColor = (type) => {
     if (type?.includes('long') || type === 'flip_to_long') return 'long';
@@ -68,7 +82,7 @@ export default function Dashboard() {
       <div className="page-header">
         <div>
           <div className="page-title">Dashboard</div>
-          <div className="page-sub">Atualiza automaticamente a cada 30s</div>
+          <div className="page-sub">Desde {startLabel} · estratégias com ordens reais · atualiza a cada 30s</div>
         </div>
         <button className="btn btn-primary" onClick={handleRun} disabled={running}>
           {running ? '⏳ A executar...' : '▶ Executar Agora'}
@@ -82,14 +96,14 @@ export default function Dashboard() {
           <div className={`stat-value ${totalPnl >= 0 ? 'green' : 'red'}`}>
             {totalPnl >= 0 ? '+' : ''}{totalPnl.toFixed(4)} USDT
           </div>
-          <div className="stat-label">Lucro/Prejuízo acumulado</div>
+          <div className="stat-label">Fechados desde {startLabel}</div>
         </div>
         <div className="card">
           <div className="card-title">Win Rate</div>
           <div className={`stat-value ${avgWinRate >= 50 ? 'green' : 'yellow'}`}>
             {avgWinRate.toFixed(1)}%
           </div>
-          <div className="stat-label">Taxa de acerto média</div>
+          <div className="stat-label">{closed.length} trades fechados</div>
         </div>
         <div className="card">
           <div className="card-title">Trades Totais</div>
@@ -105,8 +119,8 @@ export default function Dashboard() {
 
       {/* PNL CHART */}
       <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-title">Curva de Capital (PnL Acumulado)</div>
-        {chartData.length === 0 ? (
+        <div className="card-title">Curva de Capital (PnL acumulado desde {startLabel})</div>
+        {chartData.length <= 1 && closed.length === 0 ? (
           <div className="empty">Sem dados ainda. Aguarda a primeira operação.</div>
         ) : (
           <ResponsiveContainer width="100%" height={220}>
@@ -118,7 +132,7 @@ export default function Dashboard() {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#252836" />
-              <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={v => format(new Date(v), 'dd/MM')} />
+              <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={v => v.split('-').reverse().slice(0, 2).join('/')} />
               <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
               <Tooltip
                 contentStyle={{ background: '#13161e', border: '1px solid #252836', borderRadius: 8, fontSize: 12 }}
