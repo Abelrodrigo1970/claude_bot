@@ -33,6 +33,12 @@ const STRATEGY_META = {
     difficulty: 'Medium',
     source: 'Custom',
   },
+  PumpTop3RedShort: {
+    description: 'Cripto, 15m. SHORT no top 2 do scanner Pump 24h, na primeira vela vermelha depois do scan. Stop 15% se o preço subir, alvo 30% se cair, ou fecho às 48 horas. Uma posição por símbolo. Reposta a 27/12/2026 (em papel: +741 USDT em 375 trades desde 26/10). Arranca em estudo — ligar o botão para ordens reais na Bybit.',
+    tags: ['Pump 24h', 'top 2', 'short', 'vela vermelha', '15m', '48h'],
+    difficulty: 'Medium',
+    source: 'Custom',
+  },
   PumpVolumeClimaxShort: {
     description: 'Cripto, sinal no 1h (gestão a cada 15 min). SHORT quando uma moeda sobe mais de 20% em 24h com volume da hora ≥ 20× a média de 24h e RSI 1h ≥ 80, desde que não tenha disparado 3 ou mais vezes nos 30 dias anteriores (as repetentes continuam a subir). Stop 15%, metade fecha a −25%, o resto às 48h. Estudo jan–nov 2026: 454 trades, +1 407 por 100 USD, PF 1,53, positivo nas duas metades do ano. Em papel.',
     tags: ['Pump', 'volume 20×', 'RSI 80', 'short', '1h', '48h'],

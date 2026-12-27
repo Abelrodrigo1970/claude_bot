@@ -8,6 +8,7 @@ const {
   getPeriodGainersState, startScanPeriodGainers,
 } = require('./scanner');
 const rumersBoxWeeklyB     = require('../strategies/rumersBoxWeeklyB');
+const pumpTop3RedShort     = require('../strategies/pumpTop3RedShort');
 const pumpVolumeClimaxShort = require('../strategies/pumpVolumeClimaxShort');
 const dumpVolumeClimaxLong = require('../strategies/dumpVolumeClimaxLong');
 const liquidBreakoutLong   = require('../strategies/liquidBreakoutLong');
@@ -248,6 +249,25 @@ const STRATEGIES = [
     btcDailyEma50Filter: true, // context.btcAboveEma50Daily — ver getBtcAboveEma50Daily
     btcDailyEma20Filter: true, // context.btcAboveEma20Daily
     // Nunca corrida nem testada ao vivo — arranca só em estudo.
+    enabled: false,
+  },
+  {
+    // Reposta a 27/12/2026 a pedido do utilizador (retirada a 23/12): em papel desde 26/10
+    // deu +741 USDT em 375 trades (acerto 56%), embora o backtest de 2 anos com funding fosse negativo.
+    name: pumpTop3RedShort.STRATEGY_NAME,
+    market: 'crypto',
+    symbol: null,
+    symbolSource: 'pump24h',
+    topN: pumpTop3RedShort.TOP_N,
+    timeframe: '15m',
+    // 8h de velas: o scan Pump corre de ~4 em ~4h e a entrada é a primeira
+    // vermelha depois dele — a janela tem de chegar até essa sessão.
+    candleLimit: 32,
+    generateSignal: pumpTop3RedShort.generateSignal,
+    positionSize: 80,
+    // top 2 · SL 15% · TP 30% · fecho às 48h. Uma posição por símbolo. Ordens reais desligadas.
+    stopLossPct: 0.15,
+    maxHoldHours: 48,
     enabled: false,
   },
   {
