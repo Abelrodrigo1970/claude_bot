@@ -550,6 +550,32 @@ function setCooldown(strategyName, symbol, signalType) {
 // Contadores do run atual
 let _counts = { signals: 0, holds: 0, errors: 0 };
 
+// Funding de hora a hora negativo → shorts fecham passada 1h (ver runStrategyOnSymbol).
+// Tickers lineares da Bybit em cache de 2 min: símbolo Bybit → taxa (só intervalo 1h e taxa < 0).
+const NEG_HOURLY_FUNDING_EXIT_MS = 60 * 60 * 1000;
+let negFundingCache = { at: 0, map: new Map() };
+async function negativeHourlyFundingRate(symbol) {
+  try {
+    if (Date.now() - negFundingCache.at > 2 * 60 * 1000) {
+      const res = await fetch('https://api.bybit.com/v5/market/tickers?category=linear');
+      const j = await res.json();
+      const map = new Map();
+      for (const t of j?.result?.list ?? []) {
+        const rate = parseFloat(t.fundingRate);
+        if (t.fundingIntervalHour === '1' && Number.isFinite(rate) && rate < 0) map.set(t.symbol, rate);
+      }
+      negFundingCache = { at: Date.now(), map };
+    }
+    let id = null;
+    try { id = bybit.publicExchange.market(symbol)?.id; } catch { id = null; }
+    if (!id) id = `${symbol.split('/')[0]}USDT`;
+    return negFundingCache.map.get(id) ?? null;
+  } catch (err) {
+    console.warn(`[funding 1h] ${symbol}: ${err.message}`);
+    return null;
+  }
+}
+
 async function runStrategyOnSymbol(strategy, symbol) {
   const key = `${strategy.name}_${symbol}`;
   try {
@@ -692,6 +718,24 @@ async function runStrategyOnSymbol(strategy, symbol) {
         const trailHit = pos.side === 'long' ? currentPrice <= trailPrice : currentPrice >= trailPrice;
         if (trailHit) {
           const logLine = `📉 [${symbol.split('/')[0]}] Trailing stop (${(strategy.trailingStopPct * 100).toFixed(0)}%) atingido — extremo $${pos.extremePrice} → fecha a $${currentPrice}`;
+          runState.log.unshift(logLine);
+          if (runState.log.length > 200) runState.log.pop();
+          console.log(`[${strategy.name}] ${logLine}`);
+          await closePositionFully(strategy, symbol, key, currentPrice);
+          return;
+        }
+      }
+    }
+
+    // Regra do utilizador (28/12/2026), todas as estratégias short: se o perpétuo
+    // tiver funding de hora a hora e a taxa atual for negativa (o short paga a
+    // cada hora), fecha a posição passada 1 hora desde a entrada.
+    if (currentPos === 'short') {
+      const pos = openPositions[key];
+      if (pos && pos.openedAt && Date.now() - pos.openedAt >= NEG_HOURLY_FUNDING_EXIT_MS) {
+        const rate = await negativeHourlyFundingRate(symbol);
+        if (rate != null) {
+          const logLine = `💸 [${symbol.split('/')[0]}] Funding de 1h negativo (${(rate * 100).toFixed(4)}%) — short fecha a $${currentPrice}`;
           runState.log.unshift(logLine);
           if (runState.log.length > 200) runState.log.pop();
           console.log(`[${strategy.name}] ${logLine}`);
