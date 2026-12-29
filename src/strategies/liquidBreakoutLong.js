@@ -2,17 +2,24 @@
 // Avaliada a cada 15 min (gestão de SL/TP), mas o sinal vem só da última vela
 // de 30m FECHADA (context.signalCandles, ver signalCandles em runner.js).
 //
-// Entrada (todas na vela de 30m que acabou de fechar):
-//   - volume 24h ≥ $50M (soma volume × fecho das 48 velas, incluindo esta)
-//   - fecho acima do máximo dos 7 dias anteriores (336 velas, sem esta)
+// Entrada (todas na vela de 30m que acabou de fechar) — regras de 29/12/2026:
+//   - volume 24h ≥ $40M (soma volume × fecho das 48 velas, incluindo esta)
+//   - fecho acima do máximo dos 21 dias anteriores (1008 velas, sem esta)
 //   - vela a subir ≥ 1,5% (fecho vs. abertura)
-//   - volume da vela ≥ 3× a média das 48 velas anteriores
+//   - volume da vela ≥ 5× a média das 48 velas anteriores
 //   - RSI(14) 30m ≥ 75
 // Uma entrada por moeda a cada 24h; só nos primeiros 14 min depois do fecho
 // da vela (o cron de 15m corre ~:03/:33 logo a seguir aos fechos de 30m).
 //
-// Saídas: SL 20% no runner (na entrada depois de +8%, candleStops) · 30% a
-// +10% (takeProfitTiers) · resto a +45% (sinal close_long) · fecho às 48h.
+// Saídas: SL 20% no runner (na entrada depois de +12%, candleStops) · tudo a
+// +45% (sinal close_long) · fecho às 48h. Sem fecho parcial.
+//
+// Backtest 29/12/2026 (~/claude/projetos/backtest-dados/lb: velas 30m Bybit
+// 12/2024–12/2026, 462 perps cripto, custos 0,2%, funding real, $100/trade):
+// regras antigas (7d, 3×, $50M, +8%, 30% a +10%) +1 706, DD 431, 5/9 trimestres
+// positivos; estas +1 948, DD 206, PF 1,61, 9/9 trimestres positivos (2025 +959,
+// 2026 +989), entradas ao acaso com as mesmas saídas +263. Vizinhos estáveis
+// (14–30d, 3–6×, $35–75M); com $30M cai para +1 071 (moedas 30–40M perdem).
 //
 // Estudo 1/01–8/11/2026 (bc/pump no scratchpad da sessão; velas Bybit 15m de
 // 733 moedas, entrada na abertura seguinte, stop dentro da vela 15m, comissões
@@ -25,10 +32,10 @@ const STRATEGY_NAME = 'LiquidBreakoutLong';
 
 const BAR_MS = 30 * 60 * 1000;
 const BARS_24H = 48;
-const BARS_7D = 336;
-const MIN_TURNOVER_24H = 50e6;
+const BARS_LOOKBACK = 21 * 48; // 21 dias de velas de 30m
+const MIN_TURNOVER_24H = 40e6;
 const MIN_BAR_RISE = 0.015;
-const MIN_VOLUME_RATIO = 3;
+const MIN_VOLUME_RATIO = 5;
 const MIN_RSI = 75;
 const FINAL_TP_PCT = 0.45;
 const ENTRY_WINDOW_MS = 14 * 60 * 1000;
@@ -39,18 +46,19 @@ const lastEntryBar = new Map();
 
 function evaluateBar(candles30m, now = Date.now()) {
   const closed = (candles30m || []).filter((c) => +c.time + BAR_MS <= now);
-  if (closed.length < BARS_7D + 30) return { ok: false, reason: 'histórico 30m insuficiente' };
+  if (closed.length < BARS_LOOKBACK + 30) return { ok: false, reason: 'histórico 30m insuficiente' };
   const last = closed.length - 1;
   const bar = closed[last];
   if (now - (+bar.time + BAR_MS) > ENTRY_WINDOW_MS) return { ok: false, reason: 'fora da janela de entrada (fecho da vela 30m)' };
 
   const quote = closed.map((c) => c.volume * c.close);
   const turnover24h = quote.slice(last - BARS_24H + 1).reduce((a, b) => a + b, 0);
-  if (turnover24h < MIN_TURNOVER_24H) return { ok: false, reason: `volume 24h $${(turnover24h / 1e6).toFixed(0)}M < $50M` };
+  if (turnover24h < MIN_TURNOVER_24H) return { ok: false, reason: `volume 24h $${(turnover24h / 1e6).toFixed(0)}M < $40M` };
 
-  const high7d = Math.max(...closed.slice(last - BARS_7D, last).map((c) => c.high));
-  const breakout = bar.close / high7d - 1;
-  if (!(breakout > 0)) return { ok: false, reason: `abaixo do máximo de 7 dias (${(breakout * 100).toFixed(1)}%)`, turnover24h };
+  let highLb = -Infinity;
+  for (let k = last - BARS_LOOKBACK; k < last; k++) if (closed[k].high > highLb) highLb = closed[k].high;
+  const breakout = bar.close / highLb - 1;
+  if (!(breakout > 0)) return { ok: false, reason: `abaixo do máximo de 21 dias (${(breakout * 100).toFixed(1)}%)`, turnover24h };
 
   const barRise = bar.close / bar.open - 1;
   if (barRise < MIN_BAR_RISE) return { ok: false, reason: `vela +${(barRise * 100).toFixed(1)}% < 1,5%`, turnover24h, breakout };
@@ -58,7 +66,7 @@ function evaluateBar(candles30m, now = Date.now()) {
   const prev = quote.slice(last - BARS_24H, last);
   const avg = prev.reduce((a, b) => a + b, 0) / prev.length;
   const volumeRatio = avg > 0 ? quote[last] / avg : 0;
-  if (volumeRatio < MIN_VOLUME_RATIO) return { ok: false, reason: `volume ${volumeRatio.toFixed(1)}× < 3×`, turnover24h, breakout, barRise };
+  if (volumeRatio < MIN_VOLUME_RATIO) return { ok: false, reason: `volume ${volumeRatio.toFixed(1)}× < 5×`, turnover24h, breakout, barRise };
 
   const rsi = RSI.calculate({ period: 14, values: closed.map((c) => c.close) }).at(-1);
   if (!(rsi >= MIN_RSI)) return { ok: false, reason: `RSI ${rsi?.toFixed(1)} < 75`, turnover24h, breakout, barRise, volumeRatio };
@@ -72,7 +80,7 @@ function generateSignal(candles, currentPosition = null, context = {}) {
     if (pnlPct != null && pnlPct >= FINAL_TP_PCT) {
       return { signal: 'close_long', reason: `TP ${(pnlPct * 100).toFixed(1)}% ≥ 45% — fecha o resto`, indicators: { pnlPct } };
     }
-    return { signal: 'hold', reason: 'Mantém long — SL 20% (na entrada depois de +8%) · 30% a +10% · resto a +45% · fecho às 48h', indicators: { pnlPct: pnlPct ?? null } };
+    return { signal: 'hold', reason: 'Mantém long — SL 20% (na entrada depois de +12%) · tudo a +45% · fecho às 48h', indicators: { pnlPct: pnlPct ?? null } };
   }
   if (currentPosition) {
     return { signal: 'hold', reason: `Posição ${currentPosition} — esta estratégia só gere longs`, indicators: {} };
@@ -81,7 +89,7 @@ function generateSignal(candles, currentPosition = null, context = {}) {
   const ev = evaluateBar(context.signalCandles);
   const indicators = {
     turnover24h: ev.turnover24h ?? null,
-    breakout7d: ev.breakout ?? null,
+    breakout21d: ev.breakout ?? null,
     barRise: ev.barRise ?? null,
     volumeRatio: ev.volumeRatio ?? null,
     rsi: ev.rsi ?? null,
@@ -96,7 +104,7 @@ function generateSignal(candles, currentPosition = null, context = {}) {
 
   return {
     signal: 'long',
-    reason: `Rompe máx 7d (+${(ev.breakout * 100).toFixed(1)}%) · vela +${(ev.barRise * 100).toFixed(1)}% · volume ${ev.volumeRatio.toFixed(0)}× · RSI ${ev.rsi.toFixed(0)} · $${(ev.turnover24h / 1e6).toFixed(0)}M/24h — SL 20% · 30% a +10% · resto a +45% · 48h`,
+    reason: `Rompe máx 21d (+${(ev.breakout * 100).toFixed(1)}%) · vela +${(ev.barRise * 100).toFixed(1)}% · volume ${ev.volumeRatio.toFixed(0)}× · RSI ${ev.rsi.toFixed(0)} · $${(ev.turnover24h / 1e6).toFixed(0)}M/24h — SL 20% (entrada após +12%) · +45% · 48h`,
     indicators,
   };
 }

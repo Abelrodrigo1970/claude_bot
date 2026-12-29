@@ -318,27 +318,23 @@ const STRATEGIES = [
     symbol: null,
     symbolSource: 'liquidLive',
     // 15m só para gerir SL/TP a cada 15 min; o sinal usa as velas de 30m
-    // (context.signalCandles — 400 velas para o máximo de 7 dias e o RSI).
+    // (context.signalCandles — 1100 velas: máximo de 21 dias + RSI; o
+    // getCandles pede por blocos de 1000).
     timeframe: '15m',
     candleLimit: 200, // 48h de velas 15m para o stop vela a vela
-    signalCandles: { timeframe: '30m', limit: 400 },
+    signalCandles: { timeframe: '30m', limit: 1100 },
     generateSignal: liquidBreakoutLong.generateSignal,
     positionSize: 80,
-    // Estudo 1/01–8/11/2026 (volume 24h ≥ $50M + fecho acima do máximo de
-    // 7 dias + vela 30m ≥ +1,5% com volume ≥ 3× + RSI 30m ≥ 75), SL 20% ·
-    // 30% a +10% · resto a +45% (close_long) · fecho às 48h: 483 trades,
-    // +1 780 por $100, PF 1,80, drawdown 136, jan–jun +1 216 e jul–nov +564.
-    // Ordens reais desligadas (papel).
-    // 11/11 (pedido do utilizador): stop na entrada depois de +8% — estudo
-    // 1/01–5/11 (bc/rumers/sim5.py no scratchpad da sessão): +1310 · PF 1,87
-    // · DD 122 (sem ele, no mesmo motor, +1419 · PF 1,59 · DD 169). Filtros
-    // de BTC (EMA20/EMA50) e volume/RSI mais apertados pioravam.
+    // 29/12/2026 (pedido do utilizador, backtest 2 anos em
+    // ~/claude/projetos/backtest-dados/lb): máximo de 21 dias, volume da vela
+    // ≥ 5×, volume 24h ≥ $40M, RSI 30m ≥ 75, vela ≥ +1,5%; SL 20% vela a vela,
+    // stop na entrada (+0,2%) depois de o máximo passar +12%, tudo a +45%
+    // (close_long), fecho às 48h, sem fecho parcial. +1 948 por $100, DD 206,
+    // PF 1,61, 9/9 trimestres positivos (antigas: +1 706, DD 431, 5/9).
+    // O botão enabled da BD sobrepõe este valor.
     stopLossPct: 0.20,
-    // SL 20% vela a vela; depois de o máximo passar +8%, stop em entrada +0,2%
-    candleStops: { trailOffsetPct: 0.08, lockPct: 0.002 },
-    takeProfitTiers: [
-      { pct: 0.10, fraction: 0.30 },
-    ],
+    candleStops: { trailOffsetPct: 0.12, lockPct: 0.002 },
+    takeProfitTiers: [],
     maxHoldHours: 48,
     enabled: false,
   },
