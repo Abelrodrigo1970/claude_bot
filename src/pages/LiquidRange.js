@@ -45,7 +45,7 @@ const COLUMNS = [
 export default function LiquidRange() {
   const [maxRange, setMaxRange] = useState(30);
   const [days, setDays] = useState(7);
-  const [minVol, setMinVol] = useState(5);
+  const [minVol, setMinVol] = useState(1);
   const [withExcluded, setWithExcluded] = useState(true);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -110,7 +110,7 @@ export default function LiquidRange() {
             <option value={21}>21 dias (app)</option>
           </select>
         </label>
-        <label>Volume 24h mínimo (M$) <input type="number" min="0" step="5" value={minVol} onChange={e => setMinVol(e.target.value)} style={input} /></label>
+        <label>Volume 24h mínimo (M$) <input type="number" min="0" step="1" value={minVol} onChange={e => setMinVol(e.target.value)} style={input} /></label>
         <label><input type="checkbox" checked={withExcluded} onChange={e => setWithExcluded(e.target.checked)} /> Incluir as 66 moedas excluídas da estratégia</label>
         <span className="muted" style={{ fontSize: 12 }}>A lista é recalculada no máximo de 10 em 10 min</span>
       </div>
