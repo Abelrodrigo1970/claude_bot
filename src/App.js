@@ -5,6 +5,7 @@ import Signals from './pages/Signals';
 import Strategies from './pages/Strategies';
 import Scanner from './pages/Scanner';
 import Stocks from './pages/Stocks';
+import LiquidRange from './pages/LiquidRange';
 import './App.css';
 
 const PAGES = [
@@ -14,6 +15,7 @@ const PAGES = [
   { id: 'trades',      label: '📋 Trades' },
   { id: 'signals',     label: '📡 Sinais' },
   { id: 'stocks',      label: '📈 Stocks' },
+  { id: 'liquidrange', label: '📏 Intervalo LBL' },
 ];
 
 function App() {
@@ -45,6 +47,7 @@ function App() {
         {page === 'trades'     && <Trades />}
         {page === 'signals'    && <Signals />}
         {page === 'stocks'     && <Stocks />}
+        {page === 'liquidrange' && <LiquidRange />}
       </main>
     </div>
   );
