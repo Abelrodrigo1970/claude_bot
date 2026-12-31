@@ -43,7 +43,7 @@ const COLUMNS = [
 ];
 
 export default function LiquidRange() {
-  const [maxRange, setMaxRange] = useState(30);
+  const [maxRange, setMaxRange] = useState(20);
   const [days, setDays] = useState(7);
   const [minVol, setMinVol] = useState(1);
   const [withExcluded, setWithExcluded] = useState(true);
