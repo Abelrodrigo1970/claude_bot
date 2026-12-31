@@ -2,16 +2,16 @@
 // vermelha (mínimo) das velas de 30m dos últimos N dias, como no indicador do TradingView
 // (liquid_breakout_long.pine: ta.highest(high, 336)[1] / ta.lowest(low, 336)[1] = 7 dias).
 // Lista as moedas do universo da estratégia (perpétuos USDT cripto da Bybit com volume 24h
-// ≥ minVol, sem as 66 excluídas) com intervalo = (máximo ÷ mínimo − 1) abaixo de maxRange %.
+// ≥ minVol; com ou sem as 66 excluídas) com intervalo = (máximo ÷ mínimo − 1) abaixo de maxRange %.
 const bybit = require('./bybit');
 const liquidBreakoutLong = require('../strategies/liquidBreakoutLong');
 
 const M30 = 30 * 60 * 1000;
 const CACHE_MS = 10 * 60 * 1000;
 const CONCURRENCY = 6;
-const cache = new Map(); // `${days}|${minVol}` → { at, rows, scanned, running }
+const cache = new Map(); // `${days}|${minVol}|${withExcluded}` → { at, rows, scanned, running }
 
-async function universe(minVol) {
+async function universe(minVol, withExcluded) {
   const markets = await bybit.publicExchange.loadMarkets();
   const perps = Object.values(markets).filter(m =>
     m.linear && m.type === 'swap' && m.settle === 'USDT' && m.active && !m.symbol.includes('USDC') &&
@@ -21,12 +21,12 @@ async function universe(minVol) {
   const tickers = await bybit.publicExchange.fetchTickers(perps.map(m => m.symbol));
   return perps
     .map(m => ({ m, t: tickers[m.symbol] }))
-    .filter(({ m, t }) => (t?.quoteVolume ?? 0) >= minVol && !liquidBreakoutLong.isExcluded(m.symbol));
+    .filter(({ m, t }) => (t?.quoteVolume ?? 0) >= minVol && (withExcluded || !liquidBreakoutLong.isExcluded(m.symbol)));
 }
 
-async function scan(days, minVol) {
+async function scan(days, minVol, withExcluded) {
   const bars = days * 48;
-  const list = await universe(minVol);
+  const list = await universe(minVol, withExcluded);
   const rows = [];
   let k = 0;
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
@@ -42,6 +42,7 @@ async function scan(days, minVol) {
         const price = t.last ?? c[c.length - 1].close;
         rows.push({
           symbol: m.id,
+          excluded: liquidBreakoutLong.isExcluded(m.symbol),
           price,
           orange: hi,
           red: lo,
@@ -61,14 +62,14 @@ async function scan(days, minVol) {
 }
 
 /** Lista (com cache de 10 min por combinação de dias/volume) */
-async function getLiquidRange({ maxRange = 30, days = 7, minVol = 20e6 } = {}) {
-  const key = `${days}|${minVol}`;
+async function getLiquidRange({ maxRange = 30, days = 7, minVol = 5e6, withExcluded = true } = {}) {
+  const key = `${days}|${minVol}|${withExcluded}`;
   let entry = cache.get(key);
   if (!entry || Date.now() - entry.at > CACHE_MS) {
     if (entry?.running) {
       await entry.running;
     } else {
-      const running = scan(days, minVol);
+      const running = scan(days, minVol, withExcluded);
       cache.set(key, { ...(entry || {}), running });
       try {
         const r = await running;
@@ -86,6 +87,7 @@ async function getLiquidRange({ maxRange = 30, days = 7, minVol = 20e6 } = {}) {
     updatedAt: new Date(entry.at),
     days,
     minVol,
+    withExcluded,
     maxRange,
     scanned: entry.scanned,
     results: entry.rows.filter(r => r.rangePct < maxRange),
