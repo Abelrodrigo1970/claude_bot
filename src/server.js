@@ -18,6 +18,7 @@ const {
   startScanRsiWeekly, getRsiWeeklyState,
   startScanRumersBox, getRumersBoxState, loadRumersFromDb,
 } = require('./services/scanner');
+const { getLiquidRange } = require('./services/liquidRange');
 
 const app = express();
 app.use(cors());
@@ -808,6 +809,19 @@ app.get('/api/scanner/rumersbox', (req, res) => {
     ? req.query.sort
     : 'nearTop';
   res.json(getRumersBoxState({ type, hours, firstOnly: req.query.all !== '1', view, sort }));
+});
+
+// Intervalo da LiquidBreakoutLong (linha laranja = máximo, linha vermelha = mínimo das velas de 30m)
+// ?max=30 (intervalo máximo em %) · ?days=7|21 · ?minVol=20 (volume 24h mínimo em milhões USD)
+app.get('/api/scanner/liquid-range', async (req, res) => {
+  try {
+    const maxRange = Math.min(Math.max(parseFloat(req.query.max) || 30, 1), 500);
+    const days = parseInt(req.query.days, 10) === 21 ? 21 : 7;
+    const minVol = Math.max(parseFloat(req.query.minVol) || 20, 0) * 1e6;
+    res.json(await getLiquidRange({ maxRange, days, minVol }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ─── STATIC FILES (React build) ────────────────────────────────
