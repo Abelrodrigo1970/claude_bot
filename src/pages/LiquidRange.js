@@ -43,7 +43,7 @@ const COLUMNS = [
 ];
 
 export default function LiquidRange() {
-  const [maxRange, setMaxRange] = useState(15);
+  const [maxRange, setMaxRange] = useState(10);
   const [days, setDays] = useState(7);
   const [minVol, setMinVol] = useState(1);
   const [withExcluded, setWithExcluded] = useState(true);
@@ -66,7 +66,12 @@ export default function LiquidRange() {
     }
   }, [maxRange, days, minVol, withExcluded]);
 
-  useEffect(() => { load(); }, [load]);
+  // atualiza ao abrir e depois de hora a hora
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 60 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [load]);
 
   const rows = useMemo(() => {
     const col = COLUMNS.find(c => c.key === sortField);
@@ -112,7 +117,7 @@ export default function LiquidRange() {
         </label>
         <label>Volume 24h mínimo (M$) <input type="number" min="0" step="1" value={minVol} onChange={e => setMinVol(e.target.value)} style={input} /></label>
         <label><input type="checkbox" checked={withExcluded} onChange={e => setWithExcluded(e.target.checked)} /> Incluir as 66 moedas excluídas da estratégia</label>
-        <span className="muted" style={{ fontSize: 12 }}>A lista é recalculada no máximo de 10 em 10 min</span>
+        <span className="muted" style={{ fontSize: 12 }}>A lista é atualizada de hora a hora</span>
       </div>
 
       <div className="card">
