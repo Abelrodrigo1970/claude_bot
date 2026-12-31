@@ -7,7 +7,7 @@ const bybit = require('./bybit');
 const liquidBreakoutLong = require('../strategies/liquidBreakoutLong');
 
 const M30 = 30 * 60 * 1000;
-const CACHE_MS = 10 * 60 * 1000;
+const CACHE_MS = 60 * 60 * 1000; // lista atualizada de hora a hora
 const CONCURRENCY = 6;
 const cache = new Map(); // `${days}|${minVol}|${withExcluded}` → { at, rows, scanned, running }
 
@@ -61,7 +61,7 @@ async function scan(days, minVol, withExcluded) {
   return { rows: rows.sort((a, b) => a.rangePct - b.rangePct), scanned: list.length };
 }
 
-/** Lista (com cache de 10 min por combinação de dias/volume) */
+/** Lista (com cache de 1 hora por combinação de dias/volume) */
 async function getLiquidRange({ maxRange = 30, days = 7, minVol = 5e6, withExcluded = true } = {}) {
   const key = `${days}|${minVol}|${withExcluded}`;
   let entry = cache.get(key);
