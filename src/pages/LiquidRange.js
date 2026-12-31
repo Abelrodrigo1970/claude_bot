@@ -45,7 +45,8 @@ const COLUMNS = [
 export default function LiquidRange() {
   const [maxRange, setMaxRange] = useState(30);
   const [days, setDays] = useState(7);
-  const [minVol, setMinVol] = useState(20);
+  const [minVol, setMinVol] = useState(5);
+  const [withExcluded, setWithExcluded] = useState(true);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -56,14 +57,14 @@ export default function LiquidRange() {
     setLoading(true);
     setError(null);
     try {
-      const { data } = await axios.get('/api/scanner/liquid-range', { params: { max: maxRange, days, minVol } });
+      const { data } = await axios.get('/api/scanner/liquid-range', { params: { max: maxRange, days, minVol, excl: withExcluded ? 1 : 0 } });
       setData(data);
     } catch (err) {
       setError(err.response?.data?.error || err.message);
     } finally {
       setLoading(false);
     }
-  }, [maxRange, days, minVol]);
+  }, [maxRange, days, minVol, withExcluded]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -110,7 +111,8 @@ export default function LiquidRange() {
           </select>
         </label>
         <label>Volume 24h mínimo (M$) <input type="number" min="0" step="5" value={minVol} onChange={e => setMinVol(e.target.value)} style={input} /></label>
-        <span className="muted" style={{ fontSize: 12 }}>Sem as 66 moedas excluídas da estratégia · a lista é recalculada no máximo de 10 em 10 min</span>
+        <label><input type="checkbox" checked={withExcluded} onChange={e => setWithExcluded(e.target.checked)} /> Incluir as 66 moedas excluídas da estratégia</label>
+        <span className="muted" style={{ fontSize: 12 }}>A lista é recalculada no máximo de 10 em 10 min</span>
       </div>
 
       <div className="card">
@@ -133,7 +135,10 @@ export default function LiquidRange() {
               <tbody>
                 {rows.map(r => (
                   <tr key={r.symbol}>
-                    <td><strong>{r.symbol.replace(/USDT$/, '')}</strong></td>
+                    <td>
+                      <strong>{r.symbol.replace(/USDT$/, '')}</strong>
+                      {r.excluded && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }} title="Excluída da LiquidBreakoutLong (perdeu no backtest de 2 anos)">excluída</span>}
+                    </td>
                     <td>{fmt(r.price)}</td>
                     <td style={{ color: 'orange' }}>{fmt(r.orange)}</td>
                     <td className="red">{fmt(r.red)}</td>
