@@ -39,6 +39,14 @@ app.get('/api/stock-top20', async (req, res) => {
   }
 });
 
+app.get('/api/stock-top20/ranking', async (req, res) => {
+  try {
+    res.json(await stockTop20.getRanking());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Lista todas as estratégias
 app.get('/api/strategies', (req, res) => {
   res.json(STRATEGIES.map(s => ({

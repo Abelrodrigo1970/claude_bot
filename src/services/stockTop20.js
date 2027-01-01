@@ -169,6 +169,11 @@ async function rebalance({ force = false } = {}) {
     kept.get(t.symbol).push(t);
   }
   for (const [sym, trades] of kept) {
+    const w0 = want.get(sym);
+    for (const t of trades) {
+      await pool.query(`UPDATE trades SET metadata = COALESCE(metadata,'{}'::jsonb) || $1::jsonb WHERE id=$2`,
+        [JSON.stringify({ rank: w0.rank, rel6m: w0.rel }), t.id]);
+    }
     const px = prices.get(bybitOf(sym));
     if (!px) continue;
     const value = trades.reduce((a, t) => a + parseFloat(t.quantity) * px, 0);
@@ -225,6 +230,40 @@ async function run(opts = {}) {
   }
 }
 
+// Ranking atual para a página (cache de 3h; o cálculo pede ~230 séries ao Yahoo)
+let rankingCache = { at: 0, data: null, pending: null };
+async function getRanking() {
+  if (rankingCache.data && Date.now() - rankingCache.at < 3 * 3600 * 1000) return rankingCache.data;
+  if (!rankingCache.pending) {
+    rankingCache.pending = computeRanking()
+      .then((r) => {
+        rankingCache.data = { ndxDate: r.ndxDate, universe: r.universe, eligible: r.ranked.length, updatedAt: new Date().toISOString(),
+          ranked: r.ranked.slice(0, 40).map((x, i) => ({ rank: i + 1, symbol: x.symbol, bybit: x.bybit, ticker: x.ticker, name: x.name, rel6m: x.rel, v20: x.v20, close: x.close })) };
+        rankingCache.at = Date.now();
+        return rankingCache.data;
+      })
+      .finally(() => { rankingCache.pending = null; });
+  }
+  return rankingCache.pending;
+}
+
+/** Próxima troca: 1.º dia útil do mês (sem contar feriados dos EUA), depois das 16:15 de Nova Iorque */
+function nextRebalanceDate(doneThisMonth) {
+  const ny = nyParts();
+  let [y, m, d] = ny.date.split('-').map(Number);
+  if (doneThisMonth) { m += 1; if (m > 12) { m = 1; y += 1; } d = 1; }
+  // ainda por fazer e o dia de hoje já passou a hora (feriado nos EUA): conta a partir de amanhã
+  else if (ny.hour * 60 + ny.minute >= 17 * 60 + 40) d += 1;
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (d > dim) { d = 1; m += 1; if (m > 12) { m = 1; y += 1; } }
+  for (;;) {
+    const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (wd !== 0 && wd !== 6) break;
+    d += 1;
+  }
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 /** Estado para a API: posições ao preço atual, valor da carteira e histórico de trocas */
 async function getState() {
   await ensureTable();
@@ -234,6 +273,7 @@ async function getState() {
   for (const t of open) {
     const px = prices.get(bybitOf(t.symbol)) || parseFloat(t.entry_price);
     const s = bySym.get(t.symbol) || { symbol: t.symbol, qty: 0, cost: 0, value: 0, rank: t.metadata?.rank ?? null, rel6m: t.metadata?.rel6m ?? null };
+    s.rank = t.metadata?.rank ?? s.rank; s.rel6m = t.metadata?.rel6m ?? s.rel6m; s.openedAt = s.openedAt || t.opened_at;
     s.qty += parseFloat(t.quantity); s.cost += parseFloat(t.quantity) * parseFloat(t.entry_price); s.value += parseFloat(t.quantity) * px; s.price = px;
     bySym.set(t.symbol, s);
   }
@@ -241,7 +281,8 @@ async function getState() {
     .sort((a, b) => b.value - a.value);
   const { rows } = await pool.query(`SELECT period, done_at, nav, details FROM portfolio_rebalances WHERE strategy_name=$1 ORDER BY done_at DESC LIMIT 24`, [STRATEGY_NAME]);
   const invested = positions.reduce((a, p) => a + p.value, 0);
-  return { strategy: STRATEGY_NAME, capital: CAPITAL, nav, returnPct: (nav / CAPITAL - 1) * 100, invested, cash: nav - invested, positions, rebalances: rows, ...lastState };
+  const doneThisMonth = rows.some((r) => r.period === nyParts().month);
+  return { nextRebalance: nextRebalanceDate(doneThisMonth), strategy: STRATEGY_NAME, capital: CAPITAL, nav, returnPct: (nav / CAPITAL - 1) * 100, invested, cash: nav - invested, positions, rebalances: rows, ...lastState };
 }
 
-module.exports = { STRATEGY_NAME, run, getState, computeRanking };
+module.exports = { STRATEGY_NAME, run, getState, computeRanking, getRanking };
