@@ -9,6 +9,10 @@ const STRATEGY_META = {
     difficulty: 'Medium',
     source: 'Custom',
   },
+  StockTop20_6M: {
+    description: 'Só em papel. Carteira mensal de ações dos EUA da Bybit: no 1.º dia de bolsa de cada mês, depois do fecho de Nova Iorque, escolhe as 20 ações (volume ≥ 5 M$/dia na bolsa) que mais subiram em 6 meses contra o Nasdaq 100 e põe todas com o mesmo peso (valor da carteira ÷ 20, capital inicial 1600 USDT): fecha as que saíram, acerta as que ficam e compra as que entraram. Sem stop. Backtest 2018–2026: +52%/ano, queda máx. 48% (jul–dez 2026: −31%); viés de sobrevivência forte.',
+    tags: ['stocks', 'momentum', '6-meses', 'carteira', 'mensal', 'só-papel'],
+  },
   StockSMA: {
     description: 'Estratégia para Stocks & ETFs no 2h. Usa a SMA(18) do RSI(14): entra LONG ou SHORT quando a SMA inverte direção com pelo menos 0.8 pontos de diferença.',
     tags: ['RSI-SMA', 'inversão', 'stocks', 'ETF', 'long-short', '2h'],

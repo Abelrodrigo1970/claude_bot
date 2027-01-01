@@ -338,6 +338,19 @@ const STRATEGIES = [
     maxHoldHours: 48,
     enabled: false,
   },
+  {
+    // Carteira mensal de ações, SÓ EM PAPEL (pedido do utilizador 01/01/2027): top 20 ações dos EUA
+    // da Bybit pela subida de 6 meses contra o Nasdaq 100, pesos iguais, troca no 1.º dia de bolsa de
+    // cada mês. Não passa pelo runStrategyOnSymbol: corre em src/services/stockTop20.js (cron em server.js).
+    name: 'StockTop20_6M',
+    kind: 'portfolio',
+    paperOnly: true,
+    market: 'stock',
+    symbol: null,
+    timeframe: '1d',
+    positionSize: 80,
+    enabled: false,
+  },
 ];
 // TrendSurfer, VolumeSpike3xScaleOut, Ema50BandCrossScaleOut e RsiReversal29
 // removidas em 09/10 a pedido do utilizador, depois do estudo desde janeiro
@@ -1236,6 +1249,8 @@ async function runAll() {
       // CandleBreakoutShort em KAITO (29/07, ~18h-19h): sinais a 5min de
       // distância em vez dos 15min esperados.
       if (strategy.timeframe === '15m') continue;
+      // Carteiras (kind 'portfolio') têm o seu próprio serviço e cron.
+      if (strategy.kind === 'portfolio') continue;
       // Idem para as de 5m (cron dedicado de 5 em 5 min).
       if (strategy.timeframe === '5m') continue;
 
@@ -1329,7 +1344,7 @@ async function loadStrategySettings() {
     const { rows } = await pool.query('SELECT strategy_name, enabled FROM strategy_settings');
     rows.forEach(r => {
       const strategy = STRATEGIES.find(s => s.name === r.strategy_name);
-      if (strategy) strategy.enabled = r.enabled;
+      if (strategy) strategy.enabled = strategy.paperOnly ? false : r.enabled;
     });
     if (rows.length) console.log(`[Runner] ${rows.length} estados de estratégia carregados da BD`);
   } catch { /* BD ainda não disponível */ }
@@ -1338,6 +1353,7 @@ async function loadStrategySettings() {
 async function setStrategyEnabled(strategyName, enabled) {
   const strategy = STRATEGIES.find(s => s.name === strategyName);
   if (!strategy) throw new Error(`Estratégia desconhecida: ${strategyName}`);
+  if (enabled && strategy.paperOnly) throw new Error(`${strategyName} é só em papel: não envia ordens à Bybit`);
   strategy.enabled = enabled;
   try {
     await pool.query(
@@ -1449,4 +1465,4 @@ setTimeout(loadRumersWeeklyBEntries, 5000);
 setTimeout(loadStockSymbols, 6000);
 setTimeout(loadStrategySettings, 5000);
 
-module.exports = { runAll, runStrategy, STRATEGIES, getRunState, resolveSymbols, getMemorySignals, loadStockSymbols, setStrategyEnabled };
+module.exports = { runAll, runStrategy, STRATEGIES, getRunState, resolveSymbols, getMemorySignals, loadStockSymbols, setStrategyEnabled, openTrade, closeTrade, partialCloseTrade };

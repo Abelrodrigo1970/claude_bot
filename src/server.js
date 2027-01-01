@@ -6,6 +6,7 @@ const fs = require('fs');
 const cron = require('node-cron');
 const pool = require('./db/pool');
 const { runAll, runStrategy, STRATEGIES, getRunState, resolveSymbols, getMemorySignals, setStrategyEnabled } = require('./services/runner');
+const stockTop20 = require('./services/stockTop20');
 const {
   startScan, getState,
   startScanGainers, getGainersState,
@@ -28,6 +29,15 @@ app.use(express.json());
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date() }));
+
+// Carteira StockTop20_6M (só papel): posições ao preço atual, valor e trocas
+app.get('/api/stock-top20', async (req, res) => {
+  try {
+    res.json(await stockTop20.getState());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Lista todas as estratégias
 app.get('/api/strategies', (req, res) => {
@@ -836,6 +846,12 @@ if (fs.existsSync(buildPath)) {
 }
 
 // ─── CRON JOBS ─────────────────────────────────────────────────
+
+// StockTop20_6M (carteira de ações só em papel): verifica de hora a hora se já é altura da troca mensal
+// (1.º dia de bolsa do mês, depois das 16:15 de Nova Iorque) — o serviço decide e não repete a troca.
+cron.schedule('35 * * * *', async () => {
+  await stockTop20.run();
+});
 
 // A cada hora: scanner EMA90 (usa cache 2h) → estratégias
 cron.schedule('5 * * * *', async () => {
